@@ -1,0 +1,67 @@
+name: Build Android Mobile (本人长期签名)
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep_days:
+        description: '产物保留天数'
+        required: false
+        default: '90'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & Verify Android Mobile APK (self-signed)
+    runs-on: ubuntu-latest
+    env:
+      # 长期签名密钥来自 Actions Secrets，不进仓库
+      # 别名 marcomovie / RSA-4096 / 有效期至 2059-11-06
+      MARCOMOVIE_SIGNING_KEY: ${{ runner.temp }}/marco-release.p12
+      MARCOMOVIE_KEY_PASSWORD: ${{ secrets.MARCO_KEY_PASSWORD }}
+      # 锁定签名者证书，杜绝临时密钥混入
+      MARCOMOVIE_EXPECTED_SIGNER_SHA256: 1923cfa3eaf970154bd84a57156c50887d5f0353b49cf6b1f9f31578d34bf874
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 还原长期签名密钥
+        env:
+          B64: ${{ secrets.MARCO_SIGNING_P12_B64 }}
+        run: |
+          printf '%s' "$B64" | base64 -d > "$MARCOMOVIE_SIGNING_KEY"
+          ls -l "$MARCOMOVIE_SIGNING_KEY"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools ndk;28.2.13676358'
+
+      - name: Build Mobile APK
+        run: |
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          export MARCOMOVIE_BUILD_TOOLS="$BUILD_TOOLS"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          python scripts/build_android_mobile.py
+          echo "=== 产物 ==="
+          ls -lh dist/
+          java -jar "$(find "$ANDROID_HOME/build-tools" -name apksigner.jar | head -1)" \
+            verify --print-certs "$(ls dist/*-android-mobile.apk | head -1)" | head -8
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MarcoMovie-selfsigned-APK
+          path: dist/*
+          retention-days: ${{ github.event.inputs.keep_days || 90 }}
+
+      - name: 清理临时密钥
+        if: always()
+        run: rm -f "$MARCOMOVIE_SIGNING_KEY"
