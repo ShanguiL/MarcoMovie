@@ -18,7 +18,7 @@ jobs:
     env:
       # 长期签名密钥来自 Actions Secrets，不进仓库
       # 别名 marcomovie / RSA-4096 / 有效期至 2059-11-06
-      MARCOMOVIE_SIGNING_KEY: ${{ runner.temp }}/marco-release.p12
+      MARCOMOVIE_SIGNING_KEY: /tmp/marco-release.p12
       MARCOMOVIE_KEY_PASSWORD: ${{ secrets.MARCO_KEY_PASSWORD }}
       # 锁定签名者证书，杜绝临时密钥混入
       MARCOMOVIE_EXPECTED_SIGNER_SHA256: 1923cfa3eaf970154bd84a57156c50887d5f0353b49cf6b1f9f31578d34bf874
